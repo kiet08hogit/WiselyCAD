@@ -1,6 +1,6 @@
-# MiniCAD
+# WiselyCAD
 
-MiniCAD is a browser CAD editor for direct modeling of mechanical solids.
+WiselyCAD is a browser CAD editor for direct modeling of mechanical solids.
 One world unit is one millimeter.
 The solid lives in OpenCascade.
 The viewport mesh is only a tessellation of that solid.

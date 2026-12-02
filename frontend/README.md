@@ -1,4 +1,4 @@
-# MiniCAD frontend
+# WiselyCAD frontend
 
 Phase 1 is the desktop editor shell and the Z-up viewport.
 One unit is one millimeter.

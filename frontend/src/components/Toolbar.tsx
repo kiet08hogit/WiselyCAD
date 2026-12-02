@@ -53,7 +53,7 @@ export function Toolbar() {
 
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-2 py-1">
-      <span className="px-1 text-[12px] font-medium tracking-normal text-ink">MiniCAD</span>
+      <span className="px-1 text-[12px] font-medium tracking-normal text-ink">WiselyCAD</span>
       <Separator />
       <div className="flex items-center gap-1" role="toolbar" aria-label="Project">
         <Tooltip label="Create a project">

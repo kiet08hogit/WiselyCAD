@@ -44,7 +44,7 @@ export function EditorShell() {
         <div className="grid min-h-0 grid-cols-[240px_minmax(0,1fr)_288px]">
           <ObjectTree />
           <main className="min-h-0 min-w-0 border-x border-line">
-            <h1 className="sr-only">MiniCAD viewport</h1>
+            <h1 className="sr-only">WiselyCAD viewport</h1>
             <Viewport />
           </main>
           <PropertiesPanel />

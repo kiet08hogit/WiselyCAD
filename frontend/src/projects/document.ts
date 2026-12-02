@@ -40,7 +40,7 @@ export function parseDocument(raw: unknown): ProjectDocument {
   if (!raw || typeof raw !== 'object') throw new Error('The saved project is not a document.')
   const record = raw as { version?: unknown; objects?: unknown }
   if (record.version !== documentVersion || !Array.isArray(record.objects)) {
-    throw new Error('The saved project document is not a MiniCAD version 1 file.')
+    throw new Error('The saved project document is not a WiselyCAD version 1 file.')
   }
   return {
     version: documentVersion,
