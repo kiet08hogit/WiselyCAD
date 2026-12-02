@@ -13,3 +13,5 @@ TestResults
 *.tfstate
 *.tfstate.*
 .worktrees
+backend/data/
+backend/**/data/

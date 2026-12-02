@@ -1,0 +1,46 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MiniCAD.Domain", "MiniCAD.Domain\MiniCAD.Domain.csproj", "{A975D22C-7EF2-4BB8-BB7E-DC307D87D2E7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MiniCAD.Application", "MiniCAD.Application\MiniCAD.Application.csproj", "{477F8EF3-E2A3-4621-9486-17AB0DF25D91}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MiniCAD.Infrastructure", "MiniCAD.Infrastructure\MiniCAD.Infrastructure.csproj", "{C7371F46-6EFE-48AF-A40F-66A6D9080133}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MiniCAD.Api", "MiniCAD.Api\MiniCAD.Api.csproj", "{5B19AA85-CBC4-411C-808C-9C8E98D15B23}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MiniCAD.Tests", "MiniCAD.Tests\MiniCAD.Tests.csproj", "{402CBC20-760E-442B-A421-155A1F5C4B60}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A975D22C-7EF2-4BB8-BB7E-DC307D87D2E7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A975D22C-7EF2-4BB8-BB7E-DC307D87D2E7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A975D22C-7EF2-4BB8-BB7E-DC307D87D2E7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A975D22C-7EF2-4BB8-BB7E-DC307D87D2E7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{477F8EF3-E2A3-4621-9486-17AB0DF25D91}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{477F8EF3-E2A3-4621-9486-17AB0DF25D91}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{477F8EF3-E2A3-4621-9486-17AB0DF25D91}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{477F8EF3-E2A3-4621-9486-17AB0DF25D91}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C7371F46-6EFE-48AF-A40F-66A6D9080133}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C7371F46-6EFE-48AF-A40F-66A6D9080133}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C7371F46-6EFE-48AF-A40F-66A6D9080133}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C7371F46-6EFE-48AF-A40F-66A6D9080133}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5B19AA85-CBC4-411C-808C-9C8E98D15B23}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5B19AA85-CBC4-411C-808C-9C8E98D15B23}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5B19AA85-CBC4-411C-808C-9C8E98D15B23}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5B19AA85-CBC4-411C-808C-9C8E98D15B23}.Release|Any CPU.Build.0 = Release|Any CPU
+		{402CBC20-760E-442B-A421-155A1F5C4B60}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{402CBC20-760E-442B-A421-155A1F5C4B60}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{402CBC20-760E-442B-A421-155A1F5C4B60}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{402CBC20-760E-442B-A421-155A1F5C4B60}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
