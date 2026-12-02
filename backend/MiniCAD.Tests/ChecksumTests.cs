@@ -24,6 +24,7 @@ public sealed class ChecksumTests
         Assert.Throws<ProjectRuleException>(() => ProjectRules.RequireJsonBody(" \n\t"u8.ToArray()));
         Assert.Throws<ProjectRuleException>(() => ProjectRules.RequireJsonBody("not-json"u8.ToArray()));
         ProjectRules.RequireJsonBody("""{"solids":[]}"""u8.ToArray());
+        Assert.Throws<ProjectRuleException>(() => ProjectRules.RequireJsonBody(new byte[ProjectRules.MaxBodyBytes + 1]));
     }
 
     [Fact]

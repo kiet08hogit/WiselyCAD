@@ -32,7 +32,7 @@ export function useGeometrySync() {
 
   useEffect(() => {
     for (const object of objects) {
-      if (object.status !== 'building') continue
+      if (object.status !== 'building' || object.node.kind === 'reference') continue
       requestBuild(object.id, object.revision, object.node)
     }
   }, [objects])

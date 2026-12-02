@@ -136,11 +136,7 @@ public sealed class ProjectUseCases : IProjectUseCases
         if (source is null)
             return new RestoreOutcome.VersionMissing();
 
-        var bytes = await _storage.ReadAsync(source.ObjectKey, cancellationToken);
-        var checksum = Checksums.Sha256Hex(bytes);
-        if (!FixedEquals(checksum, source.Checksum))
-            throw new InvalidOperationException("Stored object checksum does not match the version.");
-
+        var bytes = await ReadVerifiedAsync(source, cancellationToken);
         var key = ObjectKeys.Create(projectId);
         await _storage.WriteAsync(key, bytes, cancellationToken);
         var version = await _projects.AppendVersionAsync(projectId, owner.Id, key, source.Checksum, cancellationToken);
@@ -191,7 +187,27 @@ public sealed class ProjectUseCases : IProjectUseCases
         if (version is null)
             return new DownloadUrlOutcome.VersionMissing();
 
+        await ReadVerifiedAsync(version, cancellationToken);
         return new DownloadUrlOutcome.Ready(_storage.PresignGet(version.ObjectKey));
+    }
+
+    private async Task<byte[]> ReadVerifiedAsync(ProjectVersion version, CancellationToken cancellationToken)
+    {
+        byte[] bytes;
+        try
+        {
+            bytes = await _storage.ReadAsync(version.ObjectKey, cancellationToken);
+        }
+        catch (ObjectNotFoundException)
+        {
+            throw new ProjectRuleException("The saved file is missing.");
+        }
+
+        var checksum = Checksums.Sha256Hex(bytes);
+        if (!FixedEquals(checksum, version.Checksum))
+            throw new ProjectRuleException("The saved file does not match its checksum.");
+
+        return bytes;
     }
 
     private static bool FixedEquals(string left, string right)

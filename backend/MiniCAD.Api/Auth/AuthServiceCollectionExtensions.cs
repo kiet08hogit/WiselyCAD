@@ -17,7 +17,8 @@ public static class AuthServiceCollectionExtensions
         if (string.IsNullOrWhiteSpace(auth.SigningKey) || auth.SigningKey.Length < 32)
             throw new InvalidOperationException("Auth:SigningKey must be at least 32 characters. The development default is in appsettings.Development.json.");
 
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        var schemes = new List<string> { JwtBearerDefaults.AuthenticationScheme };
+        var builder = services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
                 options.MapInboundClaims = false;
@@ -33,26 +34,51 @@ public static class AuthServiceCollectionExtensions
                     ClockSkew = TimeSpan.FromMinutes(1),
                     NameClaimType = "sub",
                 };
-                options.Events = new JwtBearerEvents
-                {
-                    OnChallenge = async context =>
-                    {
-                        context.HandleResponse();
-                        if (context.Response.HasStarted)
-                            return;
-
-                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                        await context.Response.WriteAsJsonAsync(new ProblemDetails
-                        {
-                            Status = StatusCodes.Status401Unauthorized,
-                            Title = "Unauthorized",
-                            Detail = "A valid bearer token is required.",
-                        });
-                    },
-                };
+                options.Events = UnauthorizedChallenge();
             });
 
-        services.AddAuthorization();
+        if (!string.IsNullOrWhiteSpace(auth.ClerkAuthority))
+        {
+            schemes.Add("Clerk");
+            builder.AddJwtBearer("Clerk", options =>
+            {
+                options.Authority = auth.ClerkAuthority;
+                options.RequireHttpsMetadata = auth.ClerkAuthority.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+                options.Audience = auth.ClerkAudience;
+                options.MapInboundClaims = false;
+                options.TokenValidationParameters.NameClaimType = "sub";
+                options.TokenValidationParameters.ValidateAudience = !string.IsNullOrWhiteSpace(auth.ClerkAudience);
+                options.Events = UnauthorizedChallenge();
+            });
+        }
+
+        services.AddAuthorization(options =>
+        {
+            options.DefaultPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder(schemes.ToArray())
+                .RequireAuthenticatedUser()
+                .Build();
+        });
         return services;
+    }
+
+    private static JwtBearerEvents UnauthorizedChallenge()
+    {
+        return new JwtBearerEvents
+        {
+            OnChallenge = async context =>
+            {
+                context.HandleResponse();
+                if (context.Response.HasStarted)
+                    return;
+
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await context.Response.WriteAsJsonAsync(new ProblemDetails
+                {
+                    Status = StatusCodes.Status401Unauthorized,
+                    Title = "Unauthorized",
+                    Detail = "A valid bearer token is required.",
+                });
+            },
+        };
     }
 }

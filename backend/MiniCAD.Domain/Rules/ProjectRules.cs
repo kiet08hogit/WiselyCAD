@@ -6,6 +6,8 @@ public static class ProjectRules
 {
     public const int NameMaxLength = 200;
 
+    public const int MaxBodyBytes = 32 * 1024 * 1024;
+
     public static string RequireName(string? name)
     {
         var trimmed = name?.Trim() ?? string.Empty;
@@ -20,6 +22,9 @@ public static class ProjectRules
 
     public static void RequireJsonBody(ReadOnlyMemory<byte> body)
     {
+        if (body.Length > MaxBodyBytes)
+            throw new ProjectRuleException($"Save body must be at most {MaxBodyBytes} bytes.");
+
         if (body.IsEmpty || IsWhitespace(body.Span))
             throw new ProjectRuleException("Save body is required.");
 

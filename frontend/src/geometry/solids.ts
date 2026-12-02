@@ -17,12 +17,13 @@ export function solidLabel(kind: SolidKind) {
   return labels[kind]
 }
 
-export function bodyLabel(params: { kind: SolidKind | 'boolean'; op?: 'union' | 'subtract' | 'intersect' }) {
+export function bodyLabel(params: { kind: SolidKind | 'boolean' | 'reference'; op?: 'union' | 'subtract' | 'intersect' }) {
   if (params.kind === 'boolean') {
     if (params.op === 'union') return 'Union'
     if (params.op === 'intersect') return 'Intersect'
     return 'Subtract'
   }
+  if (params.kind === 'reference') return 'Reference'
   return labels[params.kind]
 }
 

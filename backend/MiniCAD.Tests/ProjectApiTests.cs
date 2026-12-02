@@ -2,7 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using MiniCAD.Domain.Rules;
 using MiniCAD.Domain.Storage;
+using MiniCAD.Infrastructure.Persistence;
 
 namespace MiniCAD.Tests;
 
@@ -134,6 +138,59 @@ public sealed class ProjectApiTests
     }
 
     [DockerFact]
+    public async Task CorruptOrMissingFileIsRejected()
+    {
+        using var client = ClientFor(NewSubject());
+        var project = await CreateProjectAsync(client, "Corrupt");
+        var saved = await SaveAsync(client, project.Id, """{"revision":1}"""u8.ToArray());
+        var path = Path.Combine(_factory.StorageRoot, saved.ObjectKey.Replace('/', Path.DirectorySeparatorChar));
+
+        await File.WriteAllBytesAsync(path, """{"revision":"tampered"}"""u8.ToArray());
+        var restore = await client.PostAsync($"/api/projects/{project.Id}/versions/{saved.Id}/restore", content: null);
+        Assert.Equal(HttpStatusCode.BadRequest, restore.StatusCode);
+        Assert.Equal("The saved file does not match its checksum.", await ProblemTitleAsync(restore));
+
+        var download = await client.GetAsync($"/api/projects/{project.Id}/download-url");
+        Assert.Equal(HttpStatusCode.BadRequest, download.StatusCode);
+        Assert.Equal("The saved file does not match its checksum.", await ProblemTitleAsync(download));
+
+        File.Delete(path);
+        var missing = await client.GetAsync($"/api/projects/{project.Id}/download-url");
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Equal("The saved file is missing.", await ProblemTitleAsync(missing));
+
+        var versions = await client.GetFromJsonAsync<List<VersionBody>>($"/api/projects/{project.Id}/versions", Json);
+        Assert.Single(versions!);
+    }
+
+    [DockerFact]
+    public async Task ParallelSavesKeepBothVersions()
+    {
+        using var client = ClientFor(NewSubject());
+        var project = await CreateProjectAsync(client, "Parallel");
+        var first = """{"side":"a"}"""u8.ToArray();
+        var second = """{"side":"b"}"""u8.ToArray();
+
+        var saves = await Task.WhenAll(
+            SaveRawAsync(client, project.Id, first),
+            SaveRawAsync(client, project.Id, second));
+        Assert.All(saves, response => Assert.Equal(HttpStatusCode.Created, response.StatusCode));
+
+        var versions = await Task.WhenAll(saves.Select(ReadAsync<VersionBody>));
+        Assert.Equal([1, 2], versions.Select(version => version.VersionNumber).Order().ToArray());
+
+        var downloaded = new List<byte[]>();
+        foreach (var version in versions)
+        {
+            var url = await client.GetFromJsonAsync<UrlBody>($"/api/projects/{project.Id}/download-url?versionId={version.Id}", Json);
+            downloaded.Add(await client.GetByteArrayAsync(url!.Url));
+        }
+
+        Assert.Contains(downloaded, bytes => bytes.AsSpan().SequenceEqual(first));
+        Assert.Contains(downloaded, bytes => bytes.AsSpan().SequenceEqual(second));
+    }
+
+    [DockerFact]
     public async Task SecondUserGets404ForTheFirstUsersProject()
     {
         using var owner = ClientFor("owner-" + Guid.NewGuid().ToString("N"));
@@ -173,6 +230,27 @@ public sealed class ProjectApiTests
     }
 
     [DockerFact]
+    public async Task StoredVersionsCannotBeModifiedOrDeleted()
+    {
+        using var client = ClientFor(NewSubject());
+        var project = await CreateProjectAsync(client, "Immutable");
+        var saved = await SaveAsync(client, project.Id, """{"version":1}"""u8.ToArray());
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var version = await db.ProjectVersions.SingleAsync(item => item.Id == saved.Id);
+        version.Checksum = new string('a', 64);
+        var modified = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        Assert.Equal("Project versions are immutable.", modified.Message);
+
+        db.ChangeTracker.Clear();
+        version = await db.ProjectVersions.SingleAsync(item => item.Id == saved.Id);
+        db.ProjectVersions.Remove(version);
+        var deleted = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        Assert.Equal("Project versions cannot be deleted.", deleted.Message);
+    }
+
+    [DockerFact]
     public async Task PresignedPutWritesBytesAndRejectsABadSignature()
     {
         using var client = ClientFor(NewSubject());
@@ -195,6 +273,9 @@ public sealed class ProjectApiTests
 
         var wrongMethod = await client.GetAsync(presigned.Url);
         Assert.Equal(HttpStatusCode.Unauthorized, wrongMethod.StatusCode);
+
+        var oversized = await client.PutAsync(presigned.Url, new DeclaredLengthContent(ProjectRules.MaxBodyBytes + 1));
+        Assert.Equal(HttpStatusCode.BadRequest, oversized.StatusCode);
     }
 
     private HttpClient ClientFor(string subject)
@@ -230,6 +311,13 @@ public sealed class ProjectApiTests
         return await client.PostAsync($"/api/projects/{projectId}/save", content);
     }
 
+    private static async Task<string> ProblemTitleAsync(HttpResponseMessage response)
+    {
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.GetProperty("title").GetString()
+            ?? throw new InvalidOperationException("Problem title was empty.");
+    }
+
     private static async Task<T> ReadAsync<T>(HttpResponseMessage response)
     {
         var body = await response.Content.ReadFromJsonAsync<T>(Json);
@@ -243,6 +331,21 @@ public sealed class ProjectApiTests
     private sealed record VersionBody(Guid Id, int VersionNumber, string ObjectKey, string Checksum, DateTimeOffset CreatedAt);
 
     private sealed record UrlBody(string Url, string ObjectKey, DateTimeOffset ExpiresAt);
+
+    private sealed class DeclaredLengthContent : HttpContent
+    {
+        private readonly long _length;
+
+        public DeclaredLengthContent(long length) => _length = length;
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => Task.CompletedTask;
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = _length;
+            return true;
+        }
+    }
 }
 
 [CollectionDefinition("minicad-api")]

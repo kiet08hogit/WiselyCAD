@@ -1,8 +1,10 @@
-import type { MeshBuffers } from '../state/editorStore'
+import type { MeshBuffers, Vec3 } from '../state/editorStore'
 import type { ShapeNode } from './shapeTree'
 
 type Response =
-  | { id: number; ok: true; positions: Float32Array; indices: Uint32Array; volume: number }
+  | { id: number; ok: true; kind: 'mesh'; positions: Float32Array; indices: Uint32Array; volume: number }
+  | { id: number; ok: true; kind: 'stl'; bytes: Uint8Array }
+  | { id: number; ok: true; kind: 'step'; bytes: Uint8Array }
   | { id: number; ok: false; error: string }
 
 let worker: Worker | null = null
@@ -32,16 +34,38 @@ function geometryWorker() {
 }
 
 export function buildSolid(node: ShapeNode): Promise<MeshBuffers & { volume: number }> {
+  return request('build', node).then((response) => {
+    if (!response.ok || response.kind !== 'mesh') throw new Error(response.ok ? 'OpenCascade returned the wrong result.' : response.error)
+    return { positions: response.positions, indices: response.indices, volume: response.volume }
+  })
+}
+
+export function exportSolidStl(node: ShapeNode, position: Vec3, rotation: Vec3): Promise<Uint8Array> {
+  return file('stl', node, position, rotation)
+}
+
+export function exportSolidStep(node: ShapeNode, position: Vec3, rotation: Vec3): Promise<Uint8Array> {
+  return file('step', node, position, rotation)
+}
+
+function file(action: 'stl' | 'step', node: ShapeNode, position: Vec3, rotation: Vec3) {
+  return request(action, node, position, rotation).then((response) => {
+    if (!response.ok || response.kind !== action) throw new Error(response.ok ? 'OpenCascade returned the wrong result.' : response.error)
+    return response.bytes
+  })
+}
+
+function request(action: 'build' | 'stl' | 'step', node: ShapeNode, position?: Vec3, rotation?: Vec3) {
   const id = nextId
   nextId += 1
-  geometryWorker().postMessage({ id, node })
-  return new Promise((resolve, reject) => {
+  geometryWorker().postMessage({ id, action, node, position, rotation })
+  return new Promise<Response>((resolve, reject) => {
     pending.set(id, (response) => {
       if (!response.ok) {
         reject(new Error(response.error))
         return
       }
-      resolve({ positions: response.positions, indices: response.indices, volume: response.volume })
+      resolve(response)
     })
   })
 }

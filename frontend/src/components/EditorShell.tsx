@@ -6,16 +6,18 @@ import { StatusBar } from './StatusBar'
 import { Toolbar } from './Toolbar'
 import { Viewport } from '../rendering/Viewport'
 import { useGeometrySync } from '../geometry/useGeometrySync'
+import { useProjectSync } from '../projects/useProjectSync'
 import { useEditorStore } from '../state/editorStore'
+import { blocksModelShortcuts } from './shortcuts'
 
 export function EditorShell() {
   const clearSelection = useEditorStore((state) => state.clearSelection)
   useGeometrySync()
+  useProjectSync()
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      const target = event.target
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
+      if (blocksModelShortcuts(event.target)) return
       if (event.key === 'Escape') {
         clearSelection()
         return
@@ -37,7 +39,7 @@ export function EditorShell() {
 
   return (
     <TooltipProvider>
-      <div className="grid h-full grid-rows-[40px_minmax(0,1fr)_28px] bg-canvas text-ink">
+      <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_28px] bg-canvas text-ink">
         <Toolbar />
         <div className="grid min-h-0 grid-cols-[240px_minmax(0,1fr)_288px]">
           <ObjectTree />

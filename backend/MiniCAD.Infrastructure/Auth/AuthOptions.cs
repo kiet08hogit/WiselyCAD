@@ -9,4 +9,10 @@ public sealed class AuthOptions
     public string Audience { get; set; } = "minicad";
 
     public string? SigningKey { get; set; }
+
+    public bool AllowDevSession { get; set; }
+
+    public string? ClerkAuthority { get; set; }
+
+    public string? ClerkAudience { get; set; }
 }

@@ -1,11 +1,8 @@
 import { useState } from 'react'
 import { bodyLabel, type SolidParams } from '../geometry/solids'
 import { useEditorStore } from '../state/editorStore'
+import { dimensionCommit } from './dimensionField'
 import { ScrollArea } from './ui/scroll-area'
-
-function degrees(radians: number) {
-  return ((radians * 180) / Math.PI).toFixed(2)
-}
 
 function Readout({ label, value }: { label: string; value: string }) {
   return (
@@ -19,22 +16,23 @@ function Readout({ label, value }: { label: string; value: string }) {
 function DimensionField({
   label,
   value,
+  signed = false,
   onCommit,
 }: {
   label: string
   value: number
+  signed?: boolean
   onCommit: (next: number) => void
 }) {
   const [text, setText] = useState(() => value.toFixed(2))
 
   function commit(raw: string) {
-    const next = Number(raw)
-    if (!Number.isFinite(next) || next <= 0) {
+    const next = dimensionCommit(raw, value, signed)
+    if (next === null) {
       setText(value.toFixed(2))
       return
     }
-    if (next !== value) onCommit(next)
-    else setText(value.toFixed(2))
+    onCommit(next)
   }
 
   return (
@@ -55,7 +53,13 @@ function DimensionField({
   )
 }
 
-function fieldsFor(id: string, params: SolidParams, commit: (params: SolidParams) => void) {
+function fieldsFor(
+  id: string,
+  params: SolidParams,
+  scale: [number, number, number] | undefined,
+  commit: (params: SolidParams) => void,
+  commitScale: (scale: [number, number, number]) => void,
+) {
   switch (params.kind) {
     case 'box':
       return [
@@ -64,19 +68,57 @@ function fieldsFor(id: string, params: SolidParams, commit: (params: SolidParams
         <DimensionField key={`${id}-z-${params.z}`} label="Z, mm" value={params.z} onCommit={(z) => commit({ ...params, z })} />,
       ]
     case 'cylinder':
+    case 'cone':
+      if (scale) {
+        return [
+          <DimensionField
+            key={`${id}-dx-${params.diameter * scale[0]}`}
+            label="Diameter X, mm"
+            value={params.diameter * scale[0]}
+            onCommit={(value) => commitScale([value / params.diameter, scale[1], scale[2]])}
+          />,
+          <DimensionField
+            key={`${id}-dy-${params.diameter * scale[1]}`}
+            label="Diameter Y, mm"
+            value={params.diameter * scale[1]}
+            onCommit={(value) => commitScale([scale[0], value / params.diameter, scale[2]])}
+          />,
+          <DimensionField
+            key={`${id}-h-${params.height * scale[2]}`}
+            label="Height, mm"
+            value={params.height * scale[2]}
+            onCommit={(value) => commitScale([scale[0], scale[1], value / params.height])}
+          />,
+        ]
+      }
       return [
         <DimensionField key={`${id}-d-${params.diameter}`} label="Diameter, mm" value={params.diameter} onCommit={(diameter) => commit({ ...params, diameter })} />,
         <DimensionField key={`${id}-h-${params.height}`} label="Height, mm" value={params.height} onCommit={(height) => commit({ ...params, height })} />,
       ]
     case 'sphere':
-      return [
-        <DimensionField key={`${id}-d-${params.diameter}`} label="Diameter, mm" value={params.diameter} onCommit={(diameter) => commit({ ...params, diameter })} />,
-      ]
-    case 'cone':
-      return [
-        <DimensionField key={`${id}-d-${params.diameter}`} label="Diameter, mm" value={params.diameter} onCommit={(diameter) => commit({ ...params, diameter })} />,
-        <DimensionField key={`${id}-h-${params.height}`} label="Height, mm" value={params.height} onCommit={(height) => commit({ ...params, height })} />,
-      ]
+      if (scale) {
+        return [
+          <DimensionField
+            key={`${id}-dx-${params.diameter * scale[0]}`}
+            label="Diameter X, mm"
+            value={params.diameter * scale[0]}
+            onCommit={(value) => commitScale([value / params.diameter, scale[1], scale[2]])}
+          />,
+          <DimensionField
+            key={`${id}-dy-${params.diameter * scale[1]}`}
+            label="Diameter Y, mm"
+            value={params.diameter * scale[1]}
+            onCommit={(value) => commitScale([scale[0], value / params.diameter, scale[2]])}
+          />,
+          <DimensionField
+            key={`${id}-dz-${params.diameter * scale[2]}`}
+            label="Diameter Z, mm"
+            value={params.diameter * scale[2]}
+            onCommit={(value) => commitScale([scale[0], scale[1], value / params.diameter])}
+          />,
+        ]
+      }
+      return [<DimensionField key={`${id}-d-${params.diameter}`} label="Diameter, mm" value={params.diameter} onCommit={(diameter) => commit({ ...params, diameter })} />]
   }
 }
 
@@ -84,6 +126,8 @@ export function PropertiesPanel() {
   const objects = useEditorStore((state) => state.objects)
   const selectedId = useEditorStore((state) => state.selectedId)
   const setParams = useEditorStore((state) => state.setParams)
+  const setPrimitiveScale = useEditorStore((state) => state.setPrimitiveScale)
+  const setTransform = useEditorStore((state) => state.setTransform)
   const selected = objects.find((object) => object.id === selectedId)
 
   return (
@@ -100,25 +144,53 @@ export function PropertiesPanel() {
               <h2 className="text-muted">Dimensions</h2>
               {selected.params.kind === 'boolean' ? (
                 <p className="text-muted">This solid is a boolean. Edit the primitives before combining them.</p>
+              ) : selected.params.kind === 'reference' ? (
+                <p className="text-muted">This is an imported reference mesh. It is not a solid and cannot be used in a boolean.</p>
               ) : (
-                fieldsFor(selected.id, selected.params, (params) => setParams(selected.id, params))
+                fieldsFor(
+                  selected.id,
+                  selected.params,
+                  selected.node.kind === 'primitive' ? selected.node.scale : undefined,
+                  (params) => setParams(selected.id, params),
+                  (scale) => setPrimitiveScale(selected.id, scale),
+                )
               )}
             </section>
             <section className="flex flex-col gap-1">
               <h2 className="text-muted">Volume, mm³</h2>
               <Readout label="Volume" value={selected.volume === null ? '--' : selected.volume.toFixed(2)} />
             </section>
-            <section className="flex flex-col gap-1">
+            <section className="flex flex-col gap-1.5">
               <h2 className="text-muted">Position, mm</h2>
-              <Readout label="X" value={selected.position[0].toFixed(2)} />
-              <Readout label="Y" value={selected.position[1].toFixed(2)} />
-              <Readout label="Z" value={selected.position[2].toFixed(2)} />
+              {(['X', 'Y', 'Z'] as const).map((axis, index) => (
+                <DimensionField
+                  key={`${selected.id}-p${axis}-${selected.position[index]}`}
+                  label={`Position ${axis}, mm`}
+                  signed
+                  value={selected.position[index]}
+                  onCommit={(next) => {
+                    const position: [number, number, number] = [...selected.position]
+                    position[index] = next
+                    setTransform(selected.id, { position, rotation: selected.rotation, scale: selected.scale })
+                  }}
+                />
+              ))}
             </section>
-            <section className="flex flex-col gap-1">
+            <section className="flex flex-col gap-1.5">
               <h2 className="text-muted">Rotation, deg</h2>
-              <Readout label="X" value={degrees(selected.rotation[0])} />
-              <Readout label="Y" value={degrees(selected.rotation[1])} />
-              <Readout label="Z" value={degrees(selected.rotation[2])} />
+              {(['X', 'Y', 'Z'] as const).map((axis, index) => (
+                <DimensionField
+                  key={`${selected.id}-r${axis}-${selected.rotation[index]}`}
+                  label={`Rotation ${axis}, deg`}
+                  signed
+                  value={(selected.rotation[index] * 180) / Math.PI}
+                  onCommit={(degrees) => {
+                    const rotation: [number, number, number] = [...selected.rotation]
+                    rotation[index] = (degrees * Math.PI) / 180
+                    setTransform(selected.id, { position: selected.position, rotation, scale: selected.scale })
+                  }}
+                />
+              ))}
             </section>
             <section className="flex items-center justify-between gap-3">
               <h2 className="text-muted">Color</h2>

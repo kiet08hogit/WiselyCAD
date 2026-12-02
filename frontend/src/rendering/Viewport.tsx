@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useRef } from 'react'
 import { MOUSE, OrthographicCamera, PerspectiveCamera, Plane, Raycaster, Vector2, Vector3, type Camera } from 'three'
 import { useEditorStore } from '../state/editorStore'
+import { orthographicHeight, perspectiveFov } from './cameraFrame'
 import { SceneObjectMesh } from './SceneObjectMesh'
 import { WorkPlane } from './WorkPlane'
 
@@ -13,10 +14,10 @@ function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-function fitCamera(camera: Camera, width: number, height: number) {
+function fitCamera(camera: Camera, width: number, height: number, resetOrtho: boolean) {
   const aspect = width / Math.max(height, 1)
   if (camera instanceof OrthographicCamera) {
-    const viewHeight = 320
+    const viewHeight = resetOrtho ? 320 : Math.max(camera.top - camera.bottom, 1)
     camera.top = viewHeight / 2
     camera.bottom = -viewHeight / 2
     camera.left = (-viewHeight * aspect) / 2
@@ -34,7 +35,7 @@ function ViewCamera() {
   const persp = useRef<PerspectiveCamera>(null)
   const ortho = useRef<OrthographicCamera>(null)
   const previousKind = useRef(projection)
-  const { size } = useThree()
+  const { size, get } = useThree()
 
   useLayoutEffect(() => {
     const perspective = persp.current
@@ -46,10 +47,22 @@ function ViewCamera() {
 
     const next = projection === 'perspective' ? perspective : orthographic
     const previous = projection === 'perspective' ? orthographic : perspective
-    if (previousKind.current !== projection) {
+    const switching = previousKind.current !== projection
+    if (switching) {
       next.position.copy(previous.position)
+      next.quaternion.copy(previous.quaternion)
       next.up.set(0, 0, 1)
-      next.lookAt(0, 0, 5)
+      const target = (get().controls as { target?: Vector3 } | null)?.target ?? new Vector3(0, 0, 5)
+      if (next instanceof OrthographicCamera && previous instanceof PerspectiveCamera) {
+        const viewHeight = orthographicHeight(previous.position.distanceTo(target), previous.fov)
+        next.zoom = 1
+        next.top = viewHeight / 2
+        next.bottom = -viewHeight / 2
+      }
+      if (next instanceof PerspectiveCamera && previous instanceof OrthographicCamera) {
+        const viewHeight = (previous.top - previous.bottom) / Math.max(previous.zoom, 1e-6)
+        next.fov = perspectiveFov(next.position.distanceTo(target), viewHeight)
+      }
       previousKind.current = projection
     } else if (!perspective.userData.aimed) {
       perspective.lookAt(0, 0, 5)
@@ -57,9 +70,10 @@ function ViewCamera() {
       perspective.userData.aimed = true
     }
 
-    fitCamera(perspective, size.width, size.height)
-    fitCamera(orthographic, size.width, size.height)
-  }, [projection, size.height, size.width])
+    fitCamera(perspective, size.width, size.height, false)
+    fitCamera(orthographic, size.width, size.height, !switching && !orthographic.userData.fitted)
+    orthographic.userData.fitted = true
+  }, [get, projection, size.height, size.width])
 
   return (
     <>

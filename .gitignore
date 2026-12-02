@@ -15,3 +15,5 @@ TestResults
 .worktrees
 backend/data/
 backend/**/data/
+frontend/test-results/
+frontend/playwright-report/

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MiniCAD.Domain.Rules;
 using MiniCAD.Domain.Storage;
 
 namespace MiniCAD.Api.Controllers;
@@ -53,10 +54,29 @@ public sealed class StorageController : MiniCadController
         if (!ObjectKeys.IsSafe(key))
             return Problem(title: "Object key is invalid.", statusCode: StatusCodes.Status400BadRequest);
 
-        using var buffer = new MemoryStream();
-        await Request.Body.CopyToAsync(buffer, cancellationToken);
-        await _storage.WriteAsync(key, buffer.ToArray(), cancellationToken);
+        var body = await ReadBodyAsync(Request, cancellationToken);
+        await _storage.WriteAsync(key, body, cancellationToken);
         return NoContent();
+    }
+
+    private static async Task<byte[]> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        if (request.ContentLength is long declared && declared > ProjectRules.MaxBodyBytes)
+            throw new ProjectRuleException($"Upload must be at most {ProjectRules.MaxBodyBytes} bytes.");
+
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        while (true)
+        {
+            var read = await request.Body.ReadAsync(chunk, cancellationToken);
+            if (read == 0)
+                break;
+            if (buffer.Length + read > ProjectRules.MaxBodyBytes)
+                throw new ProjectRuleException($"Upload must be at most {ProjectRules.MaxBodyBytes} bytes.");
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
     }
 
     private bool Authorized(string method, string key, long? expires, string? signature)

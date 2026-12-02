@@ -1,7 +1,13 @@
 using MiniCAD.Api.Auth;
 using MiniCAD.Api.Composition;
+using MiniCAD.Domain.Rules;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = ProjectRules.MaxBodyBytes + 1;
+});
 
 builder.Services.AddMiniCad(builder.Configuration, builder.Environment.ContentRootPath);
 
@@ -30,8 +36,8 @@ app.UseSwaggerUI(options =>
 });
 
 app.UseAuthentication();
-app.UseMiddleware<EnsureUserMiddleware>();
 app.UseAuthorization();
+app.UseMiddleware<EnsureUserMiddleware>();
 app.MapControllers();
 
 app.Run();

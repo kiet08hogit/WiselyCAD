@@ -1,0 +1,66 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: minicad
+      POSTGRES_PASSWORD: minicad
+      POSTGRES_DB: minicad
+    ports:
+      - "5433:5432"
+    volumes:
+      - minicad-postgres:/var/lib/postgresql/data
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minicad
+      MINIO_ROOT_PASSWORD: minicad-secret
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minicad-minio:/data
+  minio-init:
+    image: amazon/aws-cli:2.22.35
+    depends_on:
+      - minio
+    environment:
+      AWS_ACCESS_KEY_ID: minicad
+      AWS_SECRET_ACCESS_KEY: minicad-secret
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        until aws --endpoint-url http://minio:9000 s3 mb s3://minicad || aws --endpoint-url http://minio:9000 s3api head-bucket --bucket minicad; do sleep 1; done
+        aws --endpoint-url http://minio:9000 s3api put-bucket-cors --bucket minicad --cors-configuration '{"CORSRules":[{"AllowedOrigins":["*"],"AllowedMethods":["GET","PUT","HEAD"],"AllowedHeaders":["*"],"ExposeHeaders":["ETag"]}]}' || true
+  api:
+    profiles: ["app"]
+    build: ./backend
+    depends_on:
+      - postgres
+      - minio
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:5080
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=minicad;Username=minicad;Password=minicad
+      Storage__Provider: S3
+      Storage__ServiceUrl: http://minio:9000
+      Storage__PublicUrl: http://127.0.0.1:9000
+      Storage__Bucket: minicad
+      Storage__AccessKey: minicad
+      Storage__SecretKey: minicad-secret
+      Storage__Region: us-east-1
+    ports:
+      - "5082:5080"
+  frontend:
+    profiles: ["app"]
+    build: ./frontend
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+volumes:
+  minicad-postgres:
+  minicad-minio:

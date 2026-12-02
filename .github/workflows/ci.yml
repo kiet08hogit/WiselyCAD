@@ -1,0 +1,172 @@
+# Builds, lints, and tests on pull requests and on pushes to main.
+# Terraform plan is manual, via workflow_dispatch, and only when the
+# repository variables below are set. This workflow never applies Terraform
+# and never deploys.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  backend:
+    name: Backend
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      # ubuntu-latest ships a Docker daemon. Testcontainers uses it to start
+      # PostgreSQL. This step fails the job when that daemon is missing.
+      - name: Check Docker for Testcontainers
+        run: docker info
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore MiniCAD.sln
+
+      - name: Build
+        run: dotnet build MiniCAD.sln --no-restore --configuration Release
+
+      - name: Test
+        run: dotnet test MiniCAD.sln --no-build --configuration Release
+
+  terraform-plan:
+    name: Terraform plan
+    # Plan only. Never apply. Skipped unless these repository variables exist:
+    # AWS_REGION, TF_NAME_PREFIX, TF_API_IMAGE.
+    if: github.event_name == 'workflow_dispatch' && vars.AWS_REGION != '' && vars.TF_NAME_PREFIX != '' && vars.TF_API_IMAGE != ''
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+      TF_VAR_name_prefix: ${{ vars.TF_NAME_PREFIX }}
+      TF_VAR_api_image: ${{ vars.TF_API_IMAGE }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Init
+        run: terraform init -input=false
+
+      - name: Plan
+        run: terraform plan -input=false -lock=false
+
+  e2e:
+    name: Browser demo
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: minicad
+          POSTGRES_PASSWORD: minicad
+          POSTGRES_DB: minicad
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U minicad -d minicad"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install the frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the mounting-plate demo
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+          DOTNET_NOLOGO: "1"
+        run: |
+          dotnet run --project backend/MiniCAD.Api --urls http://127.0.0.1:5080 > /tmp/minicad-api.log 2>&1 &
+          ready=0
+          for _ in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:5080/health; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/minicad-api.log
+            exit 1
+          fi
+          npm run e2e --prefix frontend

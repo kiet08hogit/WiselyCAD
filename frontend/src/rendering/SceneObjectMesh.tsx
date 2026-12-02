@@ -3,6 +3,7 @@ import { useThree, type RootState } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { BufferAttribute, BufferGeometry, type Mesh } from 'three'
 import { useEditorStore, type MeshBuffers, type SceneObject } from '../state/editorStore'
+import { clearPreview, gizmoScale, rememberPreview, storedPreview } from './gizmoScale'
 
 type SceneObjectMeshProps = {
   object: SceneObject
@@ -12,25 +13,29 @@ function orbitControls(getThree: RootState['get']) {
   return getThree().controls as { enabled?: boolean } | null
 }
 
-function readTransform(mesh: Mesh) {
-  return {
-    position: [mesh.position.x, mesh.position.y, mesh.position.z] as SceneObject['position'],
-    rotation: [mesh.rotation.x, mesh.rotation.y, mesh.rotation.z] as SceneObject['rotation'],
-    scale: [mesh.scale.x, mesh.scale.y, mesh.scale.z] as SceneObject['scale'],
-  }
+function commitGizmo(mesh: Mesh, objectId: string) {
+  const current = useEditorStore.getState().objects.find((object) => object.id === objectId)
+  const scale = gizmoScale(
+    [mesh.scale.x, mesh.scale.y, mesh.scale.z],
+    storedPreview(mesh),
+    current?.params.kind === 'reference',
+  )
+  useEditorStore.getState().setTransform(objectId, {
+    position: [mesh.position.x, mesh.position.y, mesh.position.z],
+    rotation: [mesh.rotation.x, mesh.rotation.y, mesh.rotation.z],
+    scale,
+  })
+  if (current?.params.kind !== 'reference') rememberPreview(mesh, [mesh.scale.x, mesh.scale.y, mesh.scale.z])
 }
 
 function SelectionGizmo({ mesh, objectId }: { mesh: Mesh; objectId: string }) {
   const mode = useEditorStore((state) => state.gizmoMode)
-  const setTransform = useEditorStore((state) => state.setTransform)
   const setGizmoDragging = useEditorStore((state) => state.setGizmoDragging)
   const getThree = useThree((state) => state.get)
 
   useEffect(() => {
     return () => {
-      if (useEditorStore.getState().gizmoDragging) {
-        useEditorStore.getState().setTransform(objectId, readTransform(mesh))
-      }
+      if (useEditorStore.getState().gizmoDragging) commitGizmo(mesh, objectId)
       const orbit = orbitControls(getThree)
       if (orbit) orbit.enabled = true
       useEditorStore.getState().setGizmoDragging(false)
@@ -50,7 +55,7 @@ function SelectionGizmo({ mesh, objectId }: { mesh: Mesh; objectId: string }) {
       onMouseUp={() => {
         const orbit = orbitControls(getThree)
         if (orbit) orbit.enabled = true
-        setTransform(objectId, readTransform(mesh))
+        commitGizmo(mesh, objectId)
         setGizmoDragging(false)
       }}
     />
@@ -81,7 +86,10 @@ export function SceneObjectMesh({ object }: SceneObjectMeshProps) {
     if (!mesh || dragging) return
     mesh.position.set(object.position[0], object.position[1], object.position[2])
     mesh.rotation.set(object.rotation[0], object.rotation[1], object.rotation[2])
-    if (object.status !== 'building') mesh.scale.set(object.scale[0], object.scale[1], object.scale[2])
+    if (object.status !== 'building') {
+      clearPreview(mesh)
+      mesh.scale.set(object.scale[0], object.scale[1], object.scale[2])
+    }
   }, [dragging, mesh, object.position, object.rotation, object.scale, object.status])
 
   if (!object.mesh) return null

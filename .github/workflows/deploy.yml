@@ -1,0 +1,38 @@
+# Builds the frontend and API images when someone starts this workflow.
+# It pushes only when the repository variable IMAGE_REGISTRY is set.
+# It never runs Terraform and never creates cloud resources.
+
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Build images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Build the frontend image
+        run: docker build -t minicad-frontend:ci frontend
+
+      - name: Build the API image
+        run: docker build -t minicad-api:ci backend
+
+      - name: Push images
+        if: vars.IMAGE_REGISTRY != ''
+        env:
+          IMAGE_REGISTRY: ${{ vars.IMAGE_REGISTRY }}
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+        run: |
+          echo "$REGISTRY_PASSWORD" | docker login "$IMAGE_REGISTRY" --username "$REGISTRY_USERNAME" --password-stdin
+          docker tag minicad-frontend:ci "$IMAGE_REGISTRY/minicad-frontend:${{ github.sha }}"
+          docker tag minicad-api:ci "$IMAGE_REGISTRY/minicad-api:${{ github.sha }}"
+          docker push "$IMAGE_REGISTRY/minicad-frontend:${{ github.sha }}"
+          docker push "$IMAGE_REGISTRY/minicad-api:${{ github.sha }}"

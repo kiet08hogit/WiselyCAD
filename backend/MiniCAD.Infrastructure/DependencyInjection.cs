@@ -43,7 +43,11 @@ public static class DependencyInjection
         services.AddScoped<IProjectRepository, ProjectRepository>();
         services.AddScoped<IProjectVersionRepository, ProjectVersionRepository>();
         services.AddScoped<IProjectUseCases, ProjectUseCases>();
-        services.AddSingleton<IObjectStorage, LocalDiskObjectStorage>();
+        var provider = configuration[$"{StorageOptions.SectionName}:Provider"];
+        if (string.Equals(provider, "S3", StringComparison.OrdinalIgnoreCase))
+            services.AddSingleton<IObjectStorage, S3ObjectStorage>();
+        else
+            services.AddSingleton<IObjectStorage, LocalDiskObjectStorage>();
         return services;
     }
 }

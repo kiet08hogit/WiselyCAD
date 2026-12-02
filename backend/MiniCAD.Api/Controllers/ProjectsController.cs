@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using MiniCAD.Api.Auth;
 using MiniCAD.Api.Contracts;
 using MiniCAD.Application.Projects;
+using MiniCAD.Domain.Rules;
 
 namespace MiniCAD.Api.Controllers;
 
@@ -143,8 +144,21 @@ public sealed class ProjectsController : MiniCadController
 
     private static async Task<byte[]> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken)
     {
+        if (request.ContentLength is long declared && declared > ProjectRules.MaxBodyBytes)
+            throw new ProjectRuleException($"Save body must be at most {ProjectRules.MaxBodyBytes} bytes.");
+
         using var buffer = new MemoryStream();
-        await request.Body.CopyToAsync(buffer, cancellationToken);
+        var chunk = new byte[81920];
+        while (true)
+        {
+            var read = await request.Body.ReadAsync(chunk, cancellationToken);
+            if (read == 0)
+                break;
+            if (buffer.Length + read > ProjectRules.MaxBodyBytes)
+                throw new ProjectRuleException($"Save body must be at most {ProjectRules.MaxBodyBytes} bytes.");
+            buffer.Write(chunk, 0, read);
+        }
+
         return buffer.ToArray();
     }
 }
