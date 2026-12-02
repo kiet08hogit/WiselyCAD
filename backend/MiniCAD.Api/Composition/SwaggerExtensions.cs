@@ -12,7 +12,7 @@ public static class SwaggerExtensions
         {
             options.SwaggerDoc("v1", new OpenApiInfo
             {
-                Title = "MiniCAD API",
+                Title = "WiselyCAD API",
                 Version = "v1",
                 Description = "Projects, immutable versions, and presigned object storage.",
             });

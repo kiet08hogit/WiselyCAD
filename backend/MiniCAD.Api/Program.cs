@@ -32,7 +32,7 @@ app.UseExceptionHandler(handler =>
 app.UseSwagger();
 app.UseSwaggerUI(options =>
 {
-    options.SwaggerEndpoint("/swagger/v1/swagger.json", "MiniCAD API v1");
+    options.SwaggerEndpoint("/swagger/v1/swagger.json", "WiselyCAD API v1");
 });
 
 app.UseAuthentication();
