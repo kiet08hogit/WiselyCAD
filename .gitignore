@@ -1,0 +1,15 @@
+node_modules
+dist
+.DS_Store
+bin
+obj
+.env
+.env.*
+!.env.example
+*.user
+.vs
+TestResults
+.terraform
+*.tfstate
+*.tfstate.*
+.worktrees
