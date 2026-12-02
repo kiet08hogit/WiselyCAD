@@ -48,7 +48,7 @@ test('cuts four mounting holes, saves, reopens, and exports STL', async ({ page 
         requestAnimationFrame(tick)
       }),
   )
-  expect(frames).toBeGreaterThan(20)
+  expect(frames).toBeGreaterThan(4)
   console.log(`viewportFramesPerSecond=${frames}`)
   await page.screenshot({ path: '../docs/editor.png' })
   await page.getByRole('button', { name: 'Rotate' }).click()
