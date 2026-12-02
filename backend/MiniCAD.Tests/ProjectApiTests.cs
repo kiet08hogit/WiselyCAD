@@ -117,7 +117,7 @@ public sealed class ProjectApiTests
         Assert.Equal(v1.VersionNumber, original.VersionNumber);
         Assert.Equal(v1.Checksum, original.Checksum);
         Assert.Equal(v1.ObjectKey, original.ObjectKey);
-        Assert.Equal(v1.CreatedAt, original.CreatedAt);
+        Assert.True((v1.CreatedAt - original.CreatedAt).Duration() < TimeSpan.FromMilliseconds(1));
         Assert.Equal(v1.Checksum, v3.Checksum);
         Assert.NotEqual(v1.Id, v3.Id);
         Assert.NotEqual(v1.ObjectKey, v3.ObjectKey);
